@@ -71,6 +71,17 @@ These came up while building Envi's migration. Each is a good answer to "tell me
 
 This order fits almost any change of format, not only cryptography.
 
+### How it went
+
+Envi Secrets ran steps 1 to 4 on its real database on 25 December 2026. The whole run took about ten minutes, with the
+service up. It gave the same counts as the rehearsal on the copy, and afterwards every value was opened again to prove it.
+Two things to notice:
+
+- **People finish later.** Their own keys change the next time they sign in, because only they can open the old ones. So
+  step 5 has to wait, and the script gets run again some days later.
+- **The rehearsal paid off.** A few environments failed on the copy because a setting for an outside service was missing.
+  When the same ones failed on the real run, that was expected, and nobody had to guess at midnight.
+
 ## Run it
 
 ```bash
