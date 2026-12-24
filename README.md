@@ -22,7 +22,13 @@ so that nobody can move it somewhere else. A changed box never opens.
 
 ## Use it
 
-It isn't published yet. For now, use it from a clone.
+It isn't on npm or crates.io yet. Install version 0.1.0 from GitHub:
+
+```bash
+bun add https://github.com/envilabs/crypto/releases/download/v0.1.0/envilabs-crypto-0.1.0.tgz   # TypeScript
+go get github.com/envilabs/crypto/go@v0.1.0                                                      # Go
+cargo add envi-crypto --git https://github.com/envilabs/crypto --tag v0.1.0                      # Rust
+```
 
 **TypeScript**
 
