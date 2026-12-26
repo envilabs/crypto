@@ -25,7 +25,7 @@ pub fn new_key_pair() -> Result<(Zeroizing<[u8; 32]>, Vec<u8>), Error> {
 
 /// Returns the public half of a private key.
 pub fn public_key_of(private_key: &[u8]) -> Result<Vec<u8>, Error> {
-    Ok(expand(private_key)?.encapsulation_key().to_bytes().to_vec())
+    Ok(decapsulation_key(private_key)?.encapsulation_key().to_bytes().to_vec())
 }
 
 /// Doesn't say who sent the box: anyone with the public key can make one.
@@ -33,7 +33,7 @@ pub fn seal(public_key: &[u8], plaintext: &[u8], context: &str) -> Result<Vec<u8
     let recipient: &[u8; PUBLIC_KEY_LEN] = exact_bytes(public_key, "public key")?;
     let not_valid = || Error::Invalid("public key isn't valid".into());
     let key = EncapsulationKey::try_from(&recipient[..]).map_err(|_| not_valid())?;
-    if !usable(recipient) {
+    if !x25519_half_is_contributory(recipient) {
         return Err(not_valid());
     }
     let randomness = Zeroizing::new(random_bytes::<ENCAPSULATION_RANDOMNESS_SIZE>()?);
@@ -44,7 +44,7 @@ pub fn seal(public_key: &[u8], plaintext: &[u8], context: &str) -> Result<Vec<u8
 
 /// Opens a box made by [`seal`].
 pub fn open(private_key: &[u8], sealed: &[u8], context: &str) -> Result<Zeroizing<Vec<u8>>, Error> {
-    let private_key = expand(private_key)?;
+    let private_key = decapsulation_key(private_key)?;
     require_non_empty(context, "context")?;
     let rest = sealed.strip_prefix(HEADER).ok_or(Error::CannotOpen)?;
     let (ciphertext, rest) = rest.split_at_checked(CIPHERTEXT_LEN).ok_or(Error::CannotOpen)?;
@@ -54,18 +54,18 @@ pub fn open(private_key: &[u8], sealed: &[u8], context: &str) -> Result<Zeroizin
     decrypt(&*box_key(&shared, ciphertext, &public_key), rest, context)
 }
 
-fn expand(private_key: &[u8]) -> Result<DecapsulationKeyRejectNonContrib, Error> {
+fn decapsulation_key(private_key: &[u8]) -> Result<DecapsulationKeyRejectNonContrib, Error> {
     let private_key: &[u8; 32] = exact_bytes(private_key, "private key")?;
     Ok((*private_key).into())
 }
 
 // A few X25519 public keys give everyone the same secret: zero. Go and TypeScript refuse them, so this does too.
-fn usable(public_key: &[u8; PUBLIC_KEY_LEN]) -> bool {
-    let theirs = public_key
+fn x25519_half_is_contributory(public_key: &[u8; PUBLIC_KEY_LEN]) -> bool {
+    let x25519_public_key = public_key
         .last_chunk::<32>()
         .expect("a public key is longer than 32 bytes");
     StaticSecret::from([1; 32])
-        .diffie_hellman(&PublicKey::from(*theirs))
+        .diffie_hellman(&PublicKey::from(*x25519_public_key))
         .was_contributory()
 }
 
