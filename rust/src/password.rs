@@ -21,7 +21,7 @@ impl Default for Cost {
     /// Also the lowest cost accepted, so a server can't ask a client for something weaker.
     fn default() -> Self {
         Self {
-            memory: 65536,
+            memory: 64 * 1024,
             passes: 3,
             parallelism: 1,
         }
@@ -30,7 +30,7 @@ impl Default for Cost {
 
 // The highest, so a server can't make a client hang.
 const MAX_COST: Cost = Cost {
-    memory: 1_048_576,
+    memory: 1024 * 1024,
     passes: 10,
     parallelism: 4,
 };
