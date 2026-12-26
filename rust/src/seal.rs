@@ -30,15 +30,19 @@ pub fn public_key_of(private_key: &[u8]) -> Result<Vec<u8>, Error> {
 
 /// Doesn't say who sent the box: anyone with the public key can make one.
 pub fn seal(public_key: &[u8], plaintext: &[u8], context: &str) -> Result<Vec<u8>, Error> {
-    let recipient: &[u8; PUBLIC_KEY_LEN] = exact_bytes(public_key, "public key")?;
-    let not_valid = || Error::Invalid("public key isn't valid".into());
-    let key = EncapsulationKey::try_from(&recipient[..]).map_err(|_| not_valid())?;
-    if !x25519_half_is_contributory(recipient) {
-        return Err(not_valid());
+    let recipient_public_key: &[u8; PUBLIC_KEY_LEN] = exact_bytes(public_key, "public key")?;
+    let invalid_public_key = || Error::Invalid("public key isn't valid".into());
+    let encapsulation_key = EncapsulationKey::try_from(&recipient_public_key[..]).map_err(|_| invalid_public_key())?;
+    if !x25519_half_is_contributory(recipient_public_key) {
+        return Err(invalid_public_key());
     }
-    let randomness = Zeroizing::new(random_bytes::<ENCAPSULATION_RANDOMNESS_SIZE>()?);
-    let (ciphertext, shared) = key.encapsulate_deterministic(&(*randomness).into());
-    let sealed = encrypt(&*box_key(&shared, &ciphertext, recipient), plaintext, context)?;
+    let encapsulation_randomness = Zeroizing::new(random_bytes::<ENCAPSULATION_RANDOMNESS_SIZE>()?);
+    let (ciphertext, shared_secret) = encapsulation_key.encapsulate_deterministic(&(*encapsulation_randomness).into());
+    let sealed = encrypt(
+        &*box_key(&shared_secret, &ciphertext, recipient_public_key),
+        plaintext,
+        context,
+    )?;
     Ok([&HEADER[..], &ciphertext, &sealed].concat())
 }
 
@@ -48,10 +52,12 @@ pub fn open(private_key: &[u8], sealed: &[u8], context: &str) -> Result<Zeroizin
     require_non_empty(context, "context")?;
     let rest = sealed.strip_prefix(HEADER).ok_or(Error::CannotOpen)?;
     let (ciphertext, rest) = rest.split_at_checked(CIPHERTEXT_LEN).ok_or(Error::CannotOpen)?;
-    let sent = Ciphertext::try_from(ciphertext).map_err(|_| Error::CannotOpen)?;
-    let shared = private_key.try_decapsulate(&sent).map_err(|_| Error::CannotOpen)?;
+    let parsed_ciphertext = Ciphertext::try_from(ciphertext).map_err(|_| Error::CannotOpen)?;
+    let shared_secret = private_key
+        .try_decapsulate(&parsed_ciphertext)
+        .map_err(|_| Error::CannotOpen)?;
     let public_key = private_key.encapsulation_key().to_bytes();
-    decrypt(&*box_key(&shared, ciphertext, &public_key), rest, context)
+    decrypt(&*box_key(&shared_secret, ciphertext, &public_key), rest, context)
 }
 
 fn decapsulation_key(private_key: &[u8]) -> Result<DecapsulationKeyRejectNonContrib, Error> {
@@ -70,6 +76,6 @@ fn x25519_half_is_contributory(public_key: &[u8; PUBLIC_KEY_LEN]) -> bool {
 }
 
 // The key depends on everything that was exchanged, not only on the shared secret.
-fn box_key(shared: &[u8], ciphertext: &[u8], public_key: &[u8]) -> Zeroizing<[u8; 32]> {
-    hkdf_sha256(shared, Some(&[ciphertext, public_key].concat()), PURPOSE)
+fn box_key(shared_secret: &[u8], ciphertext: &[u8], public_key: &[u8]) -> Zeroizing<[u8; 32]> {
+    hkdf_sha256(shared_secret, Some(&[ciphertext, public_key].concat()), PURPOSE)
 }
