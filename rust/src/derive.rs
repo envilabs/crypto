@@ -4,7 +4,7 @@ use hkdf::Hkdf;
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
-use crate::{Error, check_text};
+use crate::{Error, require_non_empty};
 
 /// Makes a 32-byte key for one purpose, such as `myapp/files/v1`. Another purpose gives an unrelated key. The
 /// secret must already be hard to guess: a random key or token. For a password use
@@ -13,7 +13,7 @@ pub fn derive_key(secret: &[u8], purpose: &str) -> Result<Zeroizing<[u8; 32]>, E
     if secret.len() < 16 {
         return Err(Error::Invalid("secret must be at least 16 bytes".into()));
     }
-    check_text(purpose, "purpose")?;
+    require_non_empty(purpose, "purpose")?;
     Ok(hkdf(secret, None, purpose.as_bytes()))
 }
 

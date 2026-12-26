@@ -4,7 +4,7 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use unicode_normalization::UnicodeNormalization;
 use zeroize::Zeroizing;
 
-use crate::{Error, check_text, random, sized};
+use crate::{Error, exact_bytes, random_bytes, require_non_empty};
 
 /// How expensive a guess is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -37,14 +37,14 @@ const MAX: Cost = Cost {
 
 /// Makes a salt. Store it beside the account: it isn't secret, but each password needs its own.
 pub fn new_salt() -> Result<[u8; 16], Error> {
-    random()
+    random_bytes()
 }
 
 /// Turns a password into a 32-byte key. The password is normalised to NFC first, so `é` gives the same key on
 /// every keyboard. Store the salt and the cost: both are needed to make the key again.
 pub fn key_from_password(password: &str, salt: &[u8], cost: Cost) -> Result<Zeroizing<[u8; 32]>, Error> {
-    check_text(password, "password")?;
-    let salt: &[u8; 16] = sized(salt, "salt")?;
+    require_non_empty(password, "password")?;
+    let salt: &[u8; 16] = exact_bytes(salt, "salt")?;
     let low = Cost::default();
     for (name, value, low, high) in [
         ("memory", cost.memory, low.memory, MAX.memory),

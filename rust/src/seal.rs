@@ -9,7 +9,7 @@ use x_wing::{
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::Zeroizing;
 
-use crate::{Error, check_text, decrypt, derive::hkdf, encrypt, random, sized};
+use crate::{Error, decrypt, derive::hkdf, encrypt, exact_bytes, random_bytes, require_non_empty};
 
 const PUBLIC_KEY: usize = 1216;
 const CIPHERTEXT: usize = 1120;
@@ -18,7 +18,7 @@ const PURPOSE: &[u8] = b"envi/seal/v2";
 
 /// Makes a 32-byte private key and its 1216-byte public key.
 pub fn new_key_pair() -> Result<(Zeroizing<[u8; 32]>, Vec<u8>), Error> {
-    let private_key = Zeroizing::new(random()?);
+    let private_key = Zeroizing::new(random_bytes()?);
     let public_key = public_key_of(&*private_key)?;
     Ok((private_key, public_key))
 }
@@ -30,13 +30,13 @@ pub fn public_key_of(private_key: &[u8]) -> Result<Vec<u8>, Error> {
 
 /// Doesn't say who sent the box: anyone with the public key can make one.
 pub fn seal(public_key: &[u8], plaintext: &[u8], context: &str) -> Result<Vec<u8>, Error> {
-    let recipient: &[u8; PUBLIC_KEY] = sized(public_key, "public key")?;
+    let recipient: &[u8; PUBLIC_KEY] = exact_bytes(public_key, "public key")?;
     let not_valid = || Error::Invalid("public key isn't valid".into());
     let key = EncapsulationKey::try_from(&recipient[..]).map_err(|_| not_valid())?;
     if !usable(recipient) {
         return Err(not_valid());
     }
-    let randomness = Zeroizing::new(random::<ENCAPSULATION_RANDOMNESS_SIZE>()?);
+    let randomness = Zeroizing::new(random_bytes::<ENCAPSULATION_RANDOMNESS_SIZE>()?);
     let (ciphertext, shared) = key.encapsulate_deterministic(&(*randomness).into());
     let sealed = encrypt(&*box_key(&shared, &ciphertext, recipient), plaintext, context)?;
     Ok([&HEADER[..], &ciphertext, &sealed].concat())
@@ -45,7 +45,7 @@ pub fn seal(public_key: &[u8], plaintext: &[u8], context: &str) -> Result<Vec<u8
 /// Opens a box made by [`seal`].
 pub fn open(private_key: &[u8], sealed: &[u8], context: &str) -> Result<Zeroizing<Vec<u8>>, Error> {
     let private_key = expand(private_key)?;
-    check_text(context, "context")?;
+    require_non_empty(context, "context")?;
     let rest = sealed.strip_prefix(HEADER).ok_or(Error::CannotOpen)?;
     let (ciphertext, rest) = rest.split_at_checked(CIPHERTEXT).ok_or(Error::CannotOpen)?;
     let sent = Ciphertext::try_from(ciphertext).map_err(|_| Error::CannotOpen)?;
@@ -55,7 +55,7 @@ pub fn open(private_key: &[u8], sealed: &[u8], context: &str) -> Result<Zeroizin
 }
 
 fn expand(private_key: &[u8]) -> Result<DecapsulationKeyRejectNonContrib, Error> {
-    let private_key: &[u8; 32] = sized(private_key, "private key")?;
+    let private_key: &[u8; 32] = exact_bytes(private_key, "private key")?;
     Ok((*private_key).into())
 }
 
