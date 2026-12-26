@@ -11,8 +11,8 @@ use zeroize::Zeroizing;
 
 use crate::{Error, decrypt, derive::hkdf_sha256, encrypt, exact_bytes, random_bytes, require_non_empty};
 
-const PUBLIC_KEY: usize = 1216;
-const CIPHERTEXT: usize = 1120;
+const PUBLIC_KEY_LEN: usize = 1216;
+const CIPHERTEXT_LEN: usize = 1120;
 const HEADER: &[u8; 8] = b"envi-xw1";
 const PURPOSE: &[u8] = b"envi/seal/v2";
 
@@ -30,7 +30,7 @@ pub fn public_key_of(private_key: &[u8]) -> Result<Vec<u8>, Error> {
 
 /// Doesn't say who sent the box: anyone with the public key can make one.
 pub fn seal(public_key: &[u8], plaintext: &[u8], context: &str) -> Result<Vec<u8>, Error> {
-    let recipient: &[u8; PUBLIC_KEY] = exact_bytes(public_key, "public key")?;
+    let recipient: &[u8; PUBLIC_KEY_LEN] = exact_bytes(public_key, "public key")?;
     let not_valid = || Error::Invalid("public key isn't valid".into());
     let key = EncapsulationKey::try_from(&recipient[..]).map_err(|_| not_valid())?;
     if !usable(recipient) {
@@ -47,7 +47,7 @@ pub fn open(private_key: &[u8], sealed: &[u8], context: &str) -> Result<Zeroizin
     let private_key = expand(private_key)?;
     require_non_empty(context, "context")?;
     let rest = sealed.strip_prefix(HEADER).ok_or(Error::CannotOpen)?;
-    let (ciphertext, rest) = rest.split_at_checked(CIPHERTEXT).ok_or(Error::CannotOpen)?;
+    let (ciphertext, rest) = rest.split_at_checked(CIPHERTEXT_LEN).ok_or(Error::CannotOpen)?;
     let sent = Ciphertext::try_from(ciphertext).map_err(|_| Error::CannotOpen)?;
     let shared = private_key.try_decapsulate(&sent).map_err(|_| Error::CannotOpen)?;
     let public_key = private_key.encapsulation_key().to_bytes();
@@ -60,7 +60,7 @@ fn expand(private_key: &[u8]) -> Result<DecapsulationKeyRejectNonContrib, Error>
 }
 
 // A few X25519 public keys give everyone the same secret: zero. Go and TypeScript refuse them, so this does too.
-fn usable(public_key: &[u8; PUBLIC_KEY]) -> bool {
+fn usable(public_key: &[u8; PUBLIC_KEY_LEN]) -> bool {
     let theirs = public_key
         .last_chunk::<32>()
         .expect("a public key is longer than 32 bytes");
