@@ -7,26 +7,25 @@ use aes_gcm::{
 };
 use zeroize::Zeroizing;
 
-use crate::{Error, check_text, random, sized};
+use crate::{Error, exact_bytes, random_bytes, require_non_empty};
 
-const NONCE: usize = 12;
-const TAG: usize = 16;
+const NONCE_LEN: usize = 12;
 
 /// Makes a random key for [`encrypt`].
 pub fn new_key() -> Result<Zeroizing<[u8; 32]>, Error> {
-    Ok(Zeroizing::new(random()?))
+    Ok(Zeroizing::new(random_bytes()?))
 }
 
 /// Locks plaintext. The context says what the box is for, such as `notes|user-7|note-12`. It is not secret and
 /// not stored in the box. The same context is needed to open it, so a box can't be moved elsewhere.
 pub fn encrypt(key: &[u8], plaintext: &[u8], context: &str) -> Result<Vec<u8>, Error> {
-    let aes = cipher(key, context)?;
-    let nonce: [u8; NONCE] = random()?;
+    let cipher = aes_256_gcm(key, context)?;
+    let nonce: [u8; NONCE_LEN] = random_bytes()?;
     let payload = Payload {
         msg: plaintext,
         aad: context.as_bytes(),
     };
-    let sealed = aes
+    let sealed = cipher
         .encrypt(&nonce.into(), payload)
         .map_err(|_| Error::Invalid("plaintext is too long".into()))?;
     Ok([&nonce[..], &sealed].concat())
@@ -34,21 +33,20 @@ pub fn encrypt(key: &[u8], plaintext: &[u8], context: &str) -> Result<Vec<u8>, E
 
 /// Opens a box made by [`encrypt`].
 pub fn decrypt(key: &[u8], sealed: &[u8], context: &str) -> Result<Zeroizing<Vec<u8>>, Error> {
-    let aes = cipher(key, context)?;
-    if sealed.len() < NONCE + TAG {
-        return Err(Error::CannotOpen);
-    }
-    let (nonce, rest) = sealed.split_first_chunk::<NONCE>().ok_or(Error::CannotOpen)?;
+    let cipher = aes_256_gcm(key, context)?;
+    let (nonce, rest) = sealed.split_first_chunk::<NONCE_LEN>().ok_or(Error::CannotOpen)?;
     let payload = Payload {
         msg: rest,
         aad: context.as_bytes(),
     };
-    let plaintext = aes.decrypt(&(*nonce).into(), payload).map_err(|_| Error::CannotOpen)?;
+    let plaintext = cipher
+        .decrypt(&(*nonce).into(), payload)
+        .map_err(|_| Error::CannotOpen)?;
     Ok(Zeroizing::new(plaintext))
 }
 
-fn cipher(key: &[u8], context: &str) -> Result<Aes256Gcm, Error> {
-    check_text(context, "context")?;
-    let key: &[u8; 32] = sized(key, "key")?;
+fn aes_256_gcm(key: &[u8], context: &str) -> Result<Aes256Gcm, Error> {
+    require_non_empty(context, "context")?;
+    let key: &[u8; 32] = exact_bytes(key, "key")?;
     Ok(Aes256Gcm::new(key.into()))
 }

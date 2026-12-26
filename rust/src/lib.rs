@@ -46,20 +46,20 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-fn random<const N: usize>() -> Result<[u8; N], Error> {
+fn random_bytes<const N: usize>() -> Result<[u8; N], Error> {
     let mut bytes = [0; N];
     getrandom::fill(&mut bytes).map_err(|_| Error::NoRandomness)?;
     Ok(bytes)
 }
 
-fn check_text(text: &str, name: &str) -> Result<(), Error> {
+fn require_non_empty(text: &str, name: &str) -> Result<(), Error> {
     if text.is_empty() {
         return Err(Error::Invalid(format!("{name} must not be empty")));
     }
     Ok(())
 }
 
-fn sized<'a, const N: usize>(bytes: &'a [u8], name: &str) -> Result<&'a [u8; N], Error> {
+fn exact_bytes<'a, const N: usize>(bytes: &'a [u8], name: &str) -> Result<&'a [u8; N], Error> {
     bytes
         .try_into()
         .map_err(|_| Error::Invalid(format!("{name} must be {N} bytes, got {}", bytes.len())))
