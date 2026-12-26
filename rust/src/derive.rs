@@ -14,10 +14,10 @@ pub fn derive_key(secret: &[u8], purpose: &str) -> Result<Zeroizing<[u8; 32]>, E
         return Err(Error::Invalid("secret must be at least 16 bytes".into()));
     }
     require_non_empty(purpose, "purpose")?;
-    Ok(hkdf(secret, None, purpose.as_bytes()))
+    Ok(hkdf_sha256(secret, None, purpose.as_bytes()))
 }
 
-pub(crate) fn hkdf(secret: &[u8], salt: Option<&[u8]>, purpose: &[u8]) -> Zeroizing<[u8; 32]> {
+pub(crate) fn hkdf_sha256(secret: &[u8], salt: Option<&[u8]>, purpose: &[u8]) -> Zeroizing<[u8; 32]> {
     let mut key = Zeroizing::new([0; 32]);
     Hkdf::<Sha256>::new(salt, secret)
         .expand(purpose, &mut *key)

@@ -9,7 +9,7 @@ use x_wing::{
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::Zeroizing;
 
-use crate::{Error, decrypt, derive::hkdf, encrypt, exact_bytes, random_bytes, require_non_empty};
+use crate::{Error, decrypt, derive::hkdf_sha256, encrypt, exact_bytes, random_bytes, require_non_empty};
 
 const PUBLIC_KEY: usize = 1216;
 const CIPHERTEXT: usize = 1120;
@@ -71,5 +71,5 @@ fn usable(public_key: &[u8; PUBLIC_KEY]) -> bool {
 
 // The key depends on everything that was exchanged, not only on the shared secret.
 fn box_key(shared: &[u8], ciphertext: &[u8], public_key: &[u8]) -> Zeroizing<[u8; 32]> {
-    hkdf(shared, Some(&[ciphertext, public_key].concat()), PURPOSE)
+    hkdf_sha256(shared, Some(&[ciphertext, public_key].concat()), PURPOSE)
 }
