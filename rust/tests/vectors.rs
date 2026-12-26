@@ -8,8 +8,8 @@ fn vectors() -> Value {
     serde_json::from_str(include_str!("../../vectors/v1.json")).unwrap()
 }
 
-fn each(vectors: &Value, group: &str) -> Vec<Value> {
-    let list = vectors[group].as_array().unwrap().clone();
+fn each<'a>(vectors: &'a Value, group: &str) -> &'a [Value] {
+    let list = vectors[group].as_array().unwrap();
     assert!(!list.is_empty(), "{group} is missing");
     list
 }
@@ -32,18 +32,18 @@ fn flip(b: &[u8], at: usize) -> Vec<u8> {
 fn shared_vectors() {
     let all = vectors();
     for v in each(&all, "xwing") {
-        let private_key = bytes(&v, "privateKey");
-        assert_eq!(public_key_of(&private_key).unwrap(), bytes(&v, "publicKey"));
+        let private_key = bytes(v, "privateKey");
+        assert_eq!(public_key_of(&private_key).unwrap(), bytes(v, "publicKey"));
         let key = DecapsulationKeyRejectNonContrib::from(<[u8; 32]>::try_from(private_key).unwrap());
         let shared = key
-            .try_decapsulate(&bytes(&v, "ciphertext")[..].try_into().unwrap())
+            .try_decapsulate(&bytes(v, "ciphertext")[..].try_into().unwrap())
             .unwrap();
-        assert_eq!(shared[..], bytes(&v, "sharedSecret"));
+        assert_eq!(shared[..], bytes(v, "sharedSecret"));
     }
     for v in each(&all, "derive") {
         assert_eq!(
-            derive_key(&bytes(&v, "secret"), text(&v, "purpose")).unwrap()[..],
-            bytes(&v, "key")
+            derive_key(&bytes(v, "secret"), text(v, "purpose")).unwrap()[..],
+            bytes(v, "key")
         );
     }
     for v in each(&all, "password") {
@@ -54,29 +54,29 @@ fn shared_vectors() {
             parallelism: number("parallelism"),
         };
         assert_eq!(
-            key_from_password(text(&v, "password"), &bytes(&v, "salt"), cost).unwrap()[..],
-            bytes(&v, "key")
+            key_from_password(text(v, "password"), &bytes(v, "salt"), cost).unwrap()[..],
+            bytes(v, "key")
         );
     }
     for v in each(&all, "encrypt") {
         assert_eq!(
-            *decrypt(&bytes(&v, "key"), &bytes(&v, "box"), text(&v, "context")).unwrap(),
-            bytes(&v, "plaintext")
+            *decrypt(&bytes(v, "key"), &bytes(v, "box"), text(v, "context")).unwrap(),
+            bytes(v, "plaintext")
         );
     }
     for v in each(&all, "seal") {
         assert_eq!(
-            *open(&bytes(&v, "privateKey"), &bytes(&v, "box"), text(&v, "context")).unwrap(),
-            bytes(&v, "plaintext")
+            *open(&bytes(v, "privateKey"), &bytes(v, "box"), text(v, "context")).unwrap(),
+            bytes(v, "plaintext")
         );
     }
     for v in each(&all, "badPublicKeys") {
-        let refused = seal(&bytes(&v, "publicKey"), b"x", "c").unwrap_err();
-        assert_eq!(refused.to_string(), "public key isn't valid", "{}", text(&v, "why"));
+        let refused = seal(&bytes(v, "publicKey"), b"x", "c").unwrap_err();
+        assert_eq!(refused.to_string(), "public key isn't valid", "{}", text(v, "why"));
     }
     for v in each(&all, "badBoxes") {
         assert_eq!(
-            open(&bytes(&v, "privateKey"), &bytes(&v, "box"), text(&v, "context")),
+            open(&bytes(v, "privateKey"), &bytes(v, "box"), text(v, "context")),
             Err(Error::CannotOpen)
         );
     }
