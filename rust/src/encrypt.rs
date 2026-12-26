@@ -10,7 +10,6 @@ use zeroize::Zeroizing;
 use crate::{Error, exact_bytes, random_bytes, require_non_empty};
 
 const NONCE_LEN: usize = 12;
-const TAG: usize = 16;
 
 /// Makes a random key for [`encrypt`].
 pub fn new_key() -> Result<Zeroizing<[u8; 32]>, Error> {
@@ -35,9 +34,6 @@ pub fn encrypt(key: &[u8], plaintext: &[u8], context: &str) -> Result<Vec<u8>, E
 /// Opens a box made by [`encrypt`].
 pub fn decrypt(key: &[u8], sealed: &[u8], context: &str) -> Result<Zeroizing<Vec<u8>>, Error> {
     let cipher = aes_256_gcm(key, context)?;
-    if sealed.len() < NONCE_LEN + TAG {
-        return Err(Error::CannotOpen);
-    }
     let (nonce, rest) = sealed.split_first_chunk::<NONCE_LEN>().ok_or(Error::CannotOpen)?;
     let payload = Payload {
         msg: rest,
