@@ -29,7 +29,7 @@ impl Default for Cost {
 }
 
 // The highest, so a server can't make a client hang.
-const MAX: Cost = Cost {
+const MAX_COST: Cost = Cost {
     memory: 1_048_576,
     passes: 10,
     parallelism: 4,
@@ -45,25 +45,30 @@ pub fn new_salt() -> Result<[u8; 16], Error> {
 pub fn key_from_password(password: &str, salt: &[u8], cost: Cost) -> Result<Zeroizing<[u8; 32]>, Error> {
     require_non_empty(password, "password")?;
     let salt: &[u8; 16] = exact_bytes(salt, "salt")?;
-    let low = Cost::default();
-    for (name, value, low, high) in [
-        ("memory", cost.memory, low.memory, MAX.memory),
-        ("passes", cost.passes, low.passes, MAX.passes),
-        ("parallelism", cost.parallelism, low.parallelism, MAX.parallelism),
+    let minimum = Cost::default();
+    for (name, value, lowest, highest) in [
+        ("memory", cost.memory, minimum.memory, MAX_COST.memory),
+        ("passes", cost.passes, minimum.passes, MAX_COST.passes),
+        (
+            "parallelism",
+            cost.parallelism,
+            minimum.parallelism,
+            MAX_COST.parallelism,
+        ),
     ] {
-        if !(low..=high).contains(&value) {
-            return Err(Error::Invalid(format!("{name} must be from {low} to {high}")));
+        if !(lowest..=highest).contains(&value) {
+            return Err(Error::Invalid(format!("{name} must be from {lowest} to {highest}")));
         }
     }
     let password = Zeroizing::new(password.nfc().collect::<String>());
-    let params = Params::new(cost.memory, cost.passes, cost.parallelism, Some(32)).map_err(failed)?;
+    let params = Params::new(cost.memory, cost.passes, cost.parallelism, Some(32)).map_err(argon2_error)?;
     let mut key = Zeroizing::new([0; 32]);
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
         .hash_password_into(password.as_bytes(), salt, &mut *key)
-        .map_err(failed)?;
+        .map_err(argon2_error)?;
     Ok(key)
 }
 
-fn failed(error: argon2::Error) -> Error {
+fn argon2_error(error: argon2::Error) -> Error {
     Error::Invalid(error.to_string())
 }
